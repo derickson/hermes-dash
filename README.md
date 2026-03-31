@@ -2,6 +2,9 @@
 
 A fullscreen, dark-themed, auto-refreshing web dashboard for monitoring a [Hermes](https://github.com/your/hermes) AI agent.
 
+<img width="1334" height="990" alt="image" src="https://github.com/user-attachments/assets/819d1684-7ea7-4510-8b5f-4b701a34aac1" />
+
+
 ## Features
 
 - **Recent Sessions** — see all conversations across CLI, Discord, and cron
