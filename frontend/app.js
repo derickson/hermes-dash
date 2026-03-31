@@ -29,6 +29,8 @@
     toolsTotal: $('#tools-total'),
     toolsChart: $('#tools-chart'),
     sourcesBar: $('#sources-bar'),
+    gatewayStatus: $('#gateway-status'),
+    activityHistogram: $('#activity-histogram'),
   };
 
   // --- Helpers ---
@@ -100,6 +102,22 @@
   function truncate(str, len = 200) {
     if (!str) return '';
     return str.length > len ? str.slice(0, len) + '…' : str;
+  }
+
+  function describeCron(expr) {
+    if (!expr) return '';
+    const parts = expr.trim().split(/\s+/);
+    if (parts.length < 5) return expr;
+    const [min, hour, dom, mon, dow] = parts;
+    const timeStr = `${hour.padStart(2, '0')}:${min.padStart(2, '0')}`;
+    const days = { '0': 'Sun', '1': 'Mon', '2': 'Tue', '3': 'Wed', '4': 'Thu', '5': 'Fri', '6': 'Sat', '7': 'Sun' };
+    if (dom === '*' && mon === '*' && dow === '*') return `Daily at ${timeStr}`;
+    if (dom === '*' && mon === '*' && dow !== '*') {
+      const dayNames = dow.split(',').map(d => days[d] || d).join(', ');
+      return `${dayNames} at ${timeStr}`;
+    }
+    if (mon === '*' && dow === '*' && dom !== '*') return `${dom} of each month at ${timeStr}`;
+    return expr;
   }
 
   // --- API ---
@@ -238,9 +256,180 @@
     }
   }
 
+  // --- Render: Gateway Status ---
+  function renderGateway(data) {
+    const dot = els.gatewayStatus.querySelector('.gateway-dot');
+    const label = els.gatewayStatus.querySelector('.gateway-label');
+    const detail = els.gatewayStatus.querySelector('.gateway-detail');
+
+    if (!data || data.state === 'unknown') {
+      dot.className = 'gateway-dot off';
+      label.textContent = 'Gateway';
+      detail.textContent = 'not found';
+      return;
+    }
+
+    const running = data.running;
+    const platforms = data.platforms || {};
+    const platformStates = Object.entries(platforms);
+
+    if (running) {
+      const hasError = platformStates.some(([, p]) => p.state === 'fatal' || p.state === 'error');
+      dot.className = hasError ? 'gateway-dot warn' : 'gateway-dot on';
+    } else {
+      dot.className = 'gateway-dot off';
+    }
+
+    label.textContent = 'Gateway';
+    const parts = [];
+    if (running) parts.push('running');
+    else parts.push('stopped');
+    for (const [name, info] of platformStates) {
+      if (info.state === 'fatal' || info.state === 'error') {
+        parts.push(`${name}: ${info.error_message || info.state}`);
+      } else {
+        parts.push(`${name}: ${info.state}`);
+      }
+    }
+    detail.textContent = parts.join(' · ');
+    els.gatewayStatus.title = data.exit_reason || parts.join('\n');
+  }
+
+  // --- Render: Activity Histogram (Chart.js) ---
+  let activityChart = null;
+
+  function renderActivity(data) {
+    const buckets = data || [];
+    if (!buckets.length) return;
+
+    const sourceColors = { cli: '#58a6ff', discord: '#a855f7', cron: '#d29922' };
+    const sources = ['cli', 'discord', 'cron'];
+
+    // Index sparse buckets by hour key
+    const byHour = {};
+    for (const b of buckets) byHour[b.hour] = b.sources || {};
+
+    // Fill in every hour from first to last
+    const first = buckets[0].hour;  // "YYYY-MM-DD HH"
+    const last = buckets[buckets.length - 1].hour;
+    const startDate = new Date(first.replace(' ', 'T') + ':00:00');
+    const endDate = new Date(last.replace(' ', 'T') + ':00:00');
+    const labels = [];
+    const filledData = {};
+    for (const s of sources) filledData[s] = [];
+
+    for (let d = new Date(startDate); d <= endDate; d.setHours(d.getHours() + 1)) {
+      const key = d.getFullYear() + '-' +
+        String(d.getMonth() + 1).padStart(2, '0') + '-' +
+        String(d.getDate()).padStart(2, '0') + ' ' +
+        String(d.getHours()).padStart(2, '0');
+      labels.push(key);
+      const src = byHour[key] || {};
+      for (const s of sources) filledData[s].push(src[s] || 0);
+    }
+    const datasets = sources.map(src => ({
+      label: src,
+      data: filledData[src],
+      backgroundColor: sourceColors[src],
+      borderWidth: 0,
+      borderSkipped: false,
+      barPercentage: 0.9,
+      categoryPercentage: 0.95,
+    }));
+
+    const canvas = document.getElementById('activity-chart');
+    const ctx = canvas.getContext('2d');
+
+    if (activityChart) {
+      activityChart.data.labels = labels;
+      activityChart.data.datasets = datasets;
+      activityChart.update();
+      return;
+    }
+
+    activityChart = new Chart(ctx, {
+      type: 'bar',
+      data: { labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 400 },
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: {
+              color: '#8b949e',
+              font: { family: "'JetBrains Mono', monospace", size: 10 },
+              boxWidth: 10,
+              padding: 12,
+            },
+          },
+          tooltip: {
+            backgroundColor: '#1c2129',
+            borderColor: '#30363d',
+            borderWidth: 1,
+            titleColor: '#e6edf3',
+            bodyColor: '#8b949e',
+            titleFont: { family: "'JetBrains Mono', monospace", size: 11 },
+            bodyFont: { family: "'JetBrains Mono', monospace", size: 11 },
+            callbacks: {
+              title: (items) => {
+                const raw = items[0].label;
+                // "YYYY-MM-DD HH" → "YYYY-MM-DD HH:00"
+                return raw.length > 10 ? raw + ':00' : raw;
+              },
+            },
+          },
+        },
+        scales: {
+          x: {
+            stacked: true,
+            grid: { color: 'rgba(48, 54, 61, 0.4)', lineWidth: 0.5 },
+            ticks: {
+              color: '#484f58',
+              font: { family: "'JetBrains Mono', monospace", size: 9 },
+              maxRotation: 0,
+              autoSkip: true,
+              maxTicksLimit: 15,
+              callback: function(value, index) {
+                const label = this.getLabelForValue(value);
+                const [date, hour] = (label || '').split(' ');
+                // Show date on first tick of each day, hour otherwise
+                if (index === 0) return date ? date.slice(5) : label;
+                const prevLabel = this.getLabelForValue(value - 1) || '';
+                const prevDate = prevLabel.split(' ')[0];
+                if (date !== prevDate) return date ? date.slice(5) : label;
+                return hour ? hour + 'h' : '';
+              },
+            },
+            border: { color: '#30363d' },
+          },
+          y: {
+            stacked: true,
+            beginAtZero: true,
+            grid: { color: 'rgba(48, 54, 61, 0.4)', lineWidth: 0.5 },
+            ticks: {
+              color: '#484f58',
+              font: { family: "'JetBrains Mono', monospace", size: 10 },
+              stepSize: 1,
+              precision: 0,
+            },
+            border: { color: '#30363d' },
+            title: {
+              display: true,
+              text: 'sessions',
+              color: '#484f58',
+              font: { family: "'JetBrains Mono', monospace", size: 10 },
+            },
+          },
+        },
+      },
+    });
+  }
+
   // --- Render: Cron Jobs ---
   function renderCron(data) {
-    const jobs = data.jobs || [];
+    const jobs = Array.isArray(data) ? data : (data.jobs || []);
 
     if (!jobs.length) {
       els.cronList.innerHTML = '<div class="loading-placeholder">No cron jobs configured</div>';
@@ -253,17 +442,27 @@
         : job.state === 'scheduled' ? 'ok'
         : 'pending';
 
+      const cronDesc = describeCron(job.schedule_expr);
+
       return `
         <div class="cron-card ${expandedCronId === job.id ? 'expanded' : ''}" data-id="${job.id}">
           <div class="cron-header">
             <span class="status-dot ${statusClass}"></span>
             <div class="cron-info">
               <div class="cron-name">${escapeHtml(job.name)}</div>
-              <div class="cron-schedule">${escapeHtml(job.schedule_display)}</div>
+              <div class="cron-schedule">${escapeHtml(cronDesc)} <span class="cron-expr">${escapeHtml(job.schedule_display || '')}</span></div>
+              <div class="cron-prompt">${escapeHtml(job.prompt || '')}</div>
             </div>
             <div class="cron-meta">
-              <span class="cron-next">${job.next_run_at ? timeUntil(job.next_run_at) : '—'}</span>
-              ${job.last_status ? `<span class="cron-last-status ${job.last_status}">${job.last_status}</span>` : ''}
+              <span class="cron-timing">
+                ${job.last_run_at ? `<span title="Last run">ran ${relativeTime(job.last_run_at)}</span>` : ''}
+                ${job.next_run_at ? `<span title="Next run">next ${timeUntil(job.next_run_at)}</span>` : ''}
+              </span>
+              <span class="cron-meta-tags">
+                ${job.last_status ? `<span class="cron-last-status ${job.last_status}">${job.last_status}</span>` : ''}
+                ${job.origin_platform ? `<span class="cron-origin">${sourceIcon(job.origin_platform)} ${job.origin_platform}</span>` : ''}
+                ${job.deliver ? `<span class="cron-deliver">→ ${job.deliver}</span>` : ''}
+              </span>
             </div>
           </div>
           <div class="cron-detail">
@@ -296,11 +495,15 @@
     if (!outputs.length) {
       return '<div class="cron-no-outputs">No recent outputs</div>';
     }
-    return outputs.map(o => `
-      <div class="cron-output-item" data-job-id="${job.id}" data-file="${o.file}">
-        📄 ${o.file} <span style="color:var(--text-muted);margin-left:auto">${relativeTime(o.timestamp)}</span>
-      </div>
-    `).join('');
+    return outputs.map(filename => {
+      // Filenames are like "2026-03-31_03-30-25.md" — parse date from name
+      const dateMatch = filename.match(/^(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})/);
+      const ts = dateMatch ? `${dateMatch[1]}T${dateMatch[2]}:${dateMatch[3]}:${dateMatch[4]}` : null;
+      return `
+        <div class="cron-output-item" data-job-id="${job.id}" data-file="${filename}">
+          📄 ${filename} <span style="color:var(--text-muted);margin-left:auto">${relativeTime(ts)}</span>
+        </div>`;
+    }).join('');
   }
 
   function toggleCron(id) {
@@ -378,17 +581,21 @@
     btn.classList.add('spinning');
 
     try {
-      const [overview, sessions, tools, cron] = await Promise.all([
+      const [overview, sessions, tools, cron, gatewayData, activity] = await Promise.all([
         apiFetch('/api/overview'),
         apiFetch('/api/sessions?limit=20'),
         apiFetch('/api/tools'),
         apiFetch('/api/cron'),
+        apiFetch('/api/gateway'),
+        apiFetch('/api/activity'),
       ]);
 
       renderOverview(overview);
       renderSessions(sessions);
       renderTools(tools);
       renderCron(cron);
+      renderGateway(gatewayData);
+      renderActivity(activity);
 
       lastUpdated = Date.now();
       setConnectionOk();

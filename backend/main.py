@@ -8,7 +8,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from data_sources import HermesDB, CronReader
+from data_sources import HermesDB, CronReader, GatewayReader
 
 app = FastAPI(title="Hermes Dashboard API")
 
@@ -23,6 +23,7 @@ app.add_middleware(
 
 db = HermesDB()
 cron = CronReader()
+gateway = GatewayReader()
 
 
 @app.get("/api/overview")
@@ -50,6 +51,16 @@ def api_session_detail(session_id: str):
 @app.get("/api/tools")
 def api_tools():
     return db.get_tool_usage()
+
+
+@app.get("/api/gateway")
+def api_gateway():
+    return gateway.get_status()
+
+
+@app.get("/api/activity")
+def api_activity(days: int = Query(5, ge=1, le=365)):
+    return db.get_activity_histogram(days=days)
 
 
 @app.get("/api/cron")

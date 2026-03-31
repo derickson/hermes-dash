@@ -3,14 +3,21 @@ set -e
 
 cd "$(dirname "$0")"
 
+VENV_DIR="$HOME/.venvs/hermes-dash"
+
 # Create venv if it doesn't exist
-if [ ! -d "backend/.venv" ]; then
-    echo "Creating virtual environment..."
-    python3 -m venv backend/.venv
+if [ ! -d "$VENV_DIR" ]; then
+    echo "Creating virtual environment in $VENV_DIR..."
+    python3 -m venv "$VENV_DIR"
+fi
+
+# Create local .venv symlink for uv/IDE discovery
+if [ ! -L ".venv" ]; then
+    ln -sfn "$VENV_DIR" .venv
 fi
 
 # Activate and install deps
-source backend/.venv/bin/activate
+source "$VENV_DIR/bin/activate"
 pip install -q -r backend/requirements.txt
 
 PORT=${PORT:-8050}

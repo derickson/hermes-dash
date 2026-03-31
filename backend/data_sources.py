@@ -1,6 +1,7 @@
 """Data source readers for Hermes Dashboard."""
 
 import json
+import os
 import sqlite3
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -246,6 +247,72 @@ class HermesDB:
             "tools": tools,
         }
 
+    def get_activity_histogram(self, days: int = 5) -> list:
+        """Session counts grouped by hour for the last N days."""
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        ).timestamp()
+        rows = self._query(
+            """SELECT strftime('%Y-%m-%d %H', started_at, 'unixepoch', 'localtime') as hour_bucket,
+                      source, COUNT(*) as c
+               FROM sessions
+               WHERE started_at >= ?
+               GROUP BY hour_bucket, source
+               ORDER BY hour_bucket""",
+            (cutoff,),
+        ) or []
+        by_hour: dict[str, dict] = {}
+        for r in rows:
+            bucket = r["hour_bucket"]
+            if bucket not in by_hour:
+                by_hour[bucket] = {"hour": bucket, "total": 0, "sources": {}}
+            by_hour[bucket]["total"] += r["c"]
+            by_hour[bucket]["sources"][r["source"]] = r["c"]
+        return list(by_hour.values())
+
+
+class GatewayReader:
+    """Read Hermes gateway status."""
+
+    def __init__(self):
+        self.state_file = Path.home() / ".hermes" / "gateway_state.json"
+        self.pid_file = Path.home() / ".hermes" / "gateway.pid"
+
+    def get_status(self) -> dict:
+        if not self.state_file.exists():
+            return {"running": False, "state": "unknown", "platforms": {}}
+        try:
+            data = json.loads(self.state_file.read_text())
+        except (json.JSONDecodeError, OSError):
+            return {"running": False, "state": "error", "platforms": {}}
+
+        pid = data.get("pid")
+        # Check if the process is actually running
+        process_alive = False
+        if pid:
+            try:
+                os.kill(pid, 0)
+                process_alive = True
+            except (OSError, TypeError):
+                pass
+
+        platforms = {}
+        for name, info in (data.get("platforms") or {}).items():
+            platforms[name] = {
+                "state": info.get("state", "unknown"),
+                "error_message": info.get("error_message"),
+                "updated_at": info.get("updated_at"),
+            }
+
+        return {
+            "running": process_alive,
+            "pid": pid,
+            "gateway_state": data.get("gateway_state", "unknown"),
+            "exit_reason": data.get("exit_reason"),
+            "platforms": platforms,
+            "updated_at": data.get("updated_at"),
+        }
+
 
 class CronReader:
     """Read Hermes cron jobs and outputs."""
@@ -274,17 +341,29 @@ class CronReader:
                 files = sorted(out_dir.iterdir(), key=lambda f: f.name, reverse=True)
                 recent_outputs = [f.name for f in files[:5]]
 
+            # Truncate prompt for display
+            prompt = j.get("prompt") or ""
+            prompt_short = (prompt[:120] + "…") if len(prompt) > 120 else prompt
+
+            schedule = j.get("schedule") or {}
+            origin = j.get("origin") or {}
+
             result.append({
                 "id": job_id,
                 "name": j.get("name"),
+                "prompt": prompt_short,
                 "schedule_display": j.get("schedule_display"),
+                "schedule_expr": schedule.get("expr"),
                 "enabled": j.get("enabled"),
                 "state": j.get("state"),
                 "last_run_at": j.get("last_run_at"),
                 "last_status": j.get("last_status"),
+                "last_error": j.get("last_error"),
                 "next_run_at": j.get("next_run_at"),
                 "deliver": j.get("deliver"),
+                "origin_platform": origin.get("platform"),
                 "repeat": j.get("repeat"),
+                "created_at": j.get("created_at"),
                 "recent_outputs": recent_outputs,
             })
         return result

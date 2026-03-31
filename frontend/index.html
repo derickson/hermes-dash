@@ -5,14 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hermes Dashboard</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+  <link rel="icon" href="icon.png">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
 </head>
 <body>
   <header class="header">
     <div class="header-left">
-      <h1 class="header-title">⚡ HERMES DASHBOARD</h1>
+      <h1 class="header-title"><img src="icon.png" alt="" class="header-icon"> HERMES DASHBOARD</h1>
     </div>
     <div class="header-right">
+      <div id="gateway-status" class="gateway-status" title="Hermes Gateway">
+        <span class="gateway-dot"></span>
+        <span class="gateway-label">Gateway</span>
+        <span class="gateway-detail"></span>
+      </div>
       <span id="connection-status" class="connection-status"></span>
       <span id="last-updated" class="last-updated">Loading...</span>
       <button id="refresh-btn" class="refresh-btn" title="Refresh now">
@@ -52,6 +58,9 @@
         </div>
       </div>
       <div class="sources-bar" id="sources-bar"></div>
+      <div class="activity-histogram" id="activity-histogram">
+        <canvas id="activity-chart"></canvas>
+      </div>
     </section>
 
     <!-- Top Right: Recent Sessions -->
