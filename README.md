@@ -27,6 +27,27 @@ Then open http://localhost:8050
 - **Frontend:** Vanilla HTML/CSS/JS (no build step)
 - **Data:** Reads from Hermes SQLite DB + cron jobs JSON (read-only)
 
+## Running as a macOS Service
+
+To keep the dashboard running permanently (survives reboots, auto-restarts on crash), register it as a LaunchAgent:
+
+```bash
+# Install the plist
+cp com.dave.hermes-dash.plist ~/Library/LaunchAgents/
+
+# Load (start) the service
+launchctl load ~/Library/LaunchAgents/com.dave.hermes-dash.plist
+```
+
+| Action | Command |
+|--------|---------|
+| Stop | `launchctl unload ~/Library/LaunchAgents/com.dave.hermes-dash.plist` |
+| Start | `launchctl load ~/Library/LaunchAgents/com.dave.hermes-dash.plist` |
+| Check status | `launchctl list \| grep hermes-dash` |
+| View logs | `tail -f ~/.hermes/hermes-dash.log` |
+
+The service starts automatically on login and logs to `~/.hermes/hermes-dash.log`.
+
 ## Configuration
 
 Set `PORT` environment variable to change the default port (8050).

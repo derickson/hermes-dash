@@ -36,6 +36,14 @@ Venv lives at `~/.venvs/hermes-dash` with a `.venv` symlink at the project root 
 
 **Key data flow**: Frontend JS polls → FastAPI endpoints → `HermesDB`/`CronReader` read from `~/.hermes/` → JSON responses rendered in DOM.
 
+## macOS Service
+
+The dashboard runs as a launchd LaunchAgent (`com.dave.hermes-dash`) so it stays up permanently.
+- Plist: `~/Library/LaunchAgents/com.dave.hermes-dash.plist`
+- Logs: `~/.hermes/hermes-dash.log`
+- Runs uvicorn directly from the venv (no `--reload`); restart with `launchctl unload` then `load`
+- `KeepAlive` is enabled so it auto-restarts on crash
+
 ## API Endpoints
 
 - `GET /api/overview` — summary stats (counts, costs, sources, models)
