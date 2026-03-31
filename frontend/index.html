@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hermes Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+</head>
+<body>
+  <header class="header">
+    <div class="header-left">
+      <h1 class="header-title">⚡ HERMES DASHBOARD</h1>
+    </div>
+    <div class="header-right">
+      <span id="connection-status" class="connection-status"></span>
+      <span id="last-updated" class="last-updated">Loading...</span>
+      <button id="refresh-btn" class="refresh-btn" title="Refresh now">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+          <path d="M8 3a5 5 0 0 0-4.546 2.914.5.5 0 0 1-.908-.418A6 6 0 1 1 2.25 9.25a.5.5 0 0 1 .958.292A5 5 0 1 0 8 3z"/>
+          <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966a.25.25 0 0 1 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z"/>
+        </svg>
+        Refresh
+      </button>
+    </div>
+  </header>
+
+  <main class="dashboard-grid">
+    <!-- Top Left: Stats Cards -->
+    <section class="panel panel-stats" id="panel-stats">
+      <h2 class="panel-title">Overview</h2>
+      <div class="stats-grid" id="stats-grid">
+        <div class="stat-card" data-stat="sessions">
+          <div class="stat-label">Sessions Today</div>
+          <div class="stat-value" id="stat-sessions">—</div>
+          <div class="stat-sub" id="stat-sessions-sub"></div>
+        </div>
+        <div class="stat-card" data-stat="messages">
+          <div class="stat-label">Messages Today</div>
+          <div class="stat-value" id="stat-messages">—</div>
+          <div class="stat-sub" id="stat-messages-sub"></div>
+        </div>
+        <div class="stat-card" data-stat="tools">
+          <div class="stat-label">Tool Calls Today</div>
+          <div class="stat-value" id="stat-tools">—</div>
+          <div class="stat-sub" id="stat-tools-sub"></div>
+        </div>
+        <div class="stat-card" data-stat="cost">
+          <div class="stat-label">Cost Today</div>
+          <div class="stat-value" id="stat-cost">—</div>
+          <div class="stat-sub" id="stat-cost-sub"></div>
+        </div>
+      </div>
+      <div class="sources-bar" id="sources-bar"></div>
+    </section>
+
+    <!-- Top Right: Recent Sessions -->
+    <section class="panel panel-sessions" id="panel-sessions">
+      <h2 class="panel-title">Recent Sessions <span class="panel-count" id="sessions-count"></span></h2>
+      <div class="sessions-list" id="sessions-list">
+        <div class="loading-placeholder">Loading sessions...</div>
+      </div>
+    </section>
+
+    <!-- Bottom Left: Cron Jobs -->
+    <section class="panel panel-cron" id="panel-cron">
+      <h2 class="panel-title">Cron Jobs</h2>
+      <div class="cron-list" id="cron-list">
+        <div class="loading-placeholder">Loading cron jobs...</div>
+      </div>
+    </section>
+
+    <!-- Bottom Right: Tool Usage -->
+    <section class="panel panel-tools" id="panel-tools">
+      <h2 class="panel-title">Tool Usage <span class="panel-count" id="tools-total"></span></h2>
+      <div class="tools-chart" id="tools-chart">
+        <div class="loading-placeholder">Loading tool data...</div>
+      </div>
+    </section>
+  </main>
+
+  <div id="error-overlay" class="error-overlay hidden">
+    <div class="error-content">
+      <span class="error-icon">⚠️</span>
+      <span class="error-text">Connection error — retrying...</span>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
